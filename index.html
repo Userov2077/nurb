@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>LZW Explorer: алгоритм сжатия + живой терминал</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f8fafc;
+            color: #0b1f33;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+        }
+
+        /* header */
+        .hero {
+            background: linear-gradient(135deg, #0a2647 0%, #1b3b5c 100%);
+            color: white;
+            padding: 3rem 0;
+            border-bottom: 6px solid #f4c542;
+            box-shadow: 0 10px 20px rgba(0,20,40,0.15);
+        }
+
+        .hero .container {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .hero h1 {
+            font-size: 3.2rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+        }
+
+        .hero .subhead {
+            font-size: 1.3rem;
+            opacity: 0.85;
+            font-weight: 300;
+            border-left: 4px solid #f4c542;
+            padding-left: 1.2rem;
+            margin-top: 0.5rem;
+        }
+
+        .hero .meta {
+            font-size: 1rem;
+            background: rgba(255,255,255,0.1);
+            padding: 0.6rem 1.2rem;
+            border-radius: 40px;
+            display: inline-block;
+            align-self: flex-start;
+            margin-top: 1rem;
+            backdrop-filter: blur(5px);
+        }
+
+        /* карточки и секции */
+        .section-card {
+            background: white;
+            border-radius: 28px;
+            padding: 2rem 2.2rem;
+            margin: 2.5rem 0;
+            box-shadow: 0 15px 30px -12px rgba(0,0,0,0.1);
+            border: 1px solid rgba(0,35,70,0.05);
+            transition: transform 0.1s ease;
+        }
+
+        .section-card h2 {
+            font-size: 2rem;
+            font-weight: 600;
+            color: #0a2647;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            border-bottom: 3px solid #f4c542;
+            padding-bottom: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .section-card h2 span {
+            background: #0a2647;
+            color: white;
+            width: 40px;
+            height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-size: 1.3rem;
+        }
+
+        h3 {
+            font-size: 1.5rem;
+            margin: 1.5rem 0 1rem;
+            color: #1e3a5f;
+        }
+
+        p {
+            margin-bottom: 1.2rem;
+            font-size: 1.1rem;
+            color: #1f2e44;
+        }
+
+        .highlight {
+            background: #fef9e7;
+            border-left: 5px solid #f4c542;
+            padding: 1.3rem 1.8rem;
+            border-radius: 12px;
+            margin: 1.8rem 0;
+            font-weight: 500;
+        }
+
+        .highlight code {
+            background: #eae2d1;
+            padding: 0.2rem 0.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+
+        .algo-visual {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            margin: 2rem 0;
+        }
+
+        .algo-step {
+            flex: 1 1 200px;
+            background: #ecf3fa;
+            border-radius: 24px;
+            padding: 1.5rem;
+            border: 1px solid #cbd6e6;
+        }
+
+        .algo-step .step-num {
+            font-weight: 700;
+            font-size: 1.8rem;
+            color: #26577e;
+            line-height: 1;
+        }
+
+        .dictionary-sample {
+            background: #0d2b42;
+            color: #e7f0fd;
+            border-radius: 20px;
+            padding: 1.5rem;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.95rem;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+            box-shadow: inset 0 0 0 1px #3d5e7a;
+        }
+
+        .format-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1.8rem;
+            margin: 2rem 0;
+        }
+
+        .format-card {
+            background: #f1f6fc;
+            border-radius: 24px;
+            padding: 1.8rem 1.5rem;
+            transition: 0.2s;
+            border: 1px solid white;
+        }
+
+        .format-card:hover {
+            background: #e5effa;
+            border-color: #f4c542;
+        }
+
+        .format-icon {
+            font-size: 2.8rem;
+            margin-bottom: 0.8rem;
+        }
+
+        .badge {
+            background: #f4c542;
+            color: #0a2647;
+            font-weight: 600;
+            padding: 0.2rem 1rem;
+            border-radius: 40px;
+            display: inline-block;
+            font-size: 0.85rem;
+            letter-spacing: 0.3px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #f1f6fc;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.03);
+        }
+
+        th {
+            background: #1f3a5f;
+            color: white;
+            font-weight: 500;
+            padding: 0.8rem 1rem;
+        }
+
+        td {
+            padding: 1rem;
+            border-bottom: 1px solid #ccdbea;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        code, pre {
+            font-family: 'Fira Code', 'Cascadia Code', monospace;
+            background: #eaf0f8;
+            color: #023b6d;
+            padding: 0.2rem 0.4rem;
+            border-radius: 8px;
+            font-size: 0.95rem;
+        }
+
+        pre {
+            padding: 1.2rem;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            background: #0d1f2f;
+            color: #bfdaf5;
+            border-radius: 18px;
+            line-height: 1.5;
+            box-shadow: inset 0 0 10px #00000020;
+        }
+
+        /* ТЕРМИНАЛ СТИЛИ */
+        .terminal-card {
+            background: #0a0f1a;
+            border-radius: 28px;
+            padding: 0;
+            overflow: hidden;
+            margin: 2.5rem 0;
+            box-shadow: 0 20px 35px -12px rgba(0,0,0,0.3);
+            border: 1px solid #2d3e5a;
+        }
+        .terminal-header {
+            background: #1e2a3a;
+            padding: 0.9rem 1.8rem;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid #2d4055;
+        }
+        .term-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #ff5f56;
+            display: inline-block;
+        }
+        .term-dot:nth-child(2) { background: #ffbd2e; }
+        .term-dot:nth-child(3) { background: #27c93f; }
+        .terminal-title {
+            color: #b9d0f0;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+            margin-left: 12px;
+            letter-spacing: 0.5px;
+        }
+        .terminal-body {
+            padding: 1.8rem;
+            background: #0b1018;
+        }
+        .input-line {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 2rem;
+            align-items: flex-start;
+        }
+        .input-line label {
+            color: #7ed6df;
+            font-family: monospace;
+            font-weight: 600;
+            background: #16212e;
+            padding: 0.5rem 1rem;
+            border-radius: 40px;
+            font-size: 0.9rem;
+        }
+        .term-input {
+            flex: 1;
+            background: #0c121c;
+            border: 1px solid #2c405c;
+            border-radius: 18px;
+            padding: 0.9rem 1.2rem;
+            color: #d4e6ff;
+            font-family: 'Fira Code', monospace;
+            font-size: 1rem;
+            resize: vertical;
+            outline: none;
+            transition: 0.2s;
+        }
+        .term-input:focus {
+            border-color: #f4c542;
+            box-shadow: 0 0 0 2px rgba(244,197,66,0.3);
+        }
+        .stats-panel {
+            background: #03060c;
+            border-radius: 20px;
+            padding: 1.2rem 1.5rem;
+            margin-top: 1rem;
+            font-family: 'Fira Code', monospace;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            justify-content: space-between;
+            border-left: 4px solid #f4c542;
+        }
+        .stat {
+            background: #101a26;
+            border-radius: 18px;
+            padding: 0.6rem 1.2rem;
+        }
+        .stat span {
+            color: #94a9c9;
+            font-size: 0.8rem;
+        }
+        .stat strong {
+            color: #f4c542;
+            font-size: 1.25rem;
+            margin-left: 8px;
+        }
+        .code-output {
+            background: #03070f;
+            border-radius: 20px;
+            padding: 1.2rem;
+            margin-top: 1rem;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+            color: #b9e0ff;
+            word-break: break-all;
+            border: 1px solid #1e3144;
+        }
+        .lzw-badge {
+            background: #f4c54220;
+            padding: 0.2rem 0.8rem;
+            border-radius: 30px;
+            font-size: 0.7rem;
+            color: #f4c542;
+            font-weight: bold;
+        }
+        .footer {
+            text-align: center;
+            padding: 2rem 0;
+            color: #3f566e;
+            border-top: 1px dashed #baccdd;
+            margin-top: 3rem;
+        }
+        @media (max-width: 600px) {
+            .hero h1 { font-size: 2.3rem; }
+            .section-card { padding: 1.5rem; }
+        }
+        button {
+            background: #1f3a5f;
+            border: none;
+            color: white;
+            padding: 0.6rem 1.2rem;
+            border-radius: 40px;
+            font-family: monospace;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        button:hover {
+            background: #f4c542;
+            color: #0a2647;
+        }
+    </style>
+</head>
+<body>
+    <div class="hero">
+        <div class="container">
+            <h1>🧬 Алгоритм LZW</h1>
+            <div class="subhead">Словарное сжатие, которое держит мир гифок и PDF уже 40 лет</div>
+            <div class="meta">💾 Lempel–Ziv–Welch • 1984 • Патенты ушли в историю</div>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <!-- Введение -->
+        <div class="section-card">
+            <h2><span>📖</span> Что такое LZW?</h2>
+            <p><strong>LZW (Lempel-Ziv-Welch)</strong> — это универсальный алгоритм сжатия данных без потерь, разработанный Терри Велчем в 1984 году на основе алгоритмов LZ77 и LZ78. Вместо поиска повторяющихся шаблонов в скользящем окне, LZW строит словарь фраз прямо во время кодирования и передаёт только коды словарных записей.</p>
+            <div class="highlight">
+                <strong>🌟 Ключевая идея:</strong> Заменяет цепочки символов однородными кодами фиксированной длины. Словарь не хранится вместе с данными — он восстанавливается декодером динамически.
+            </div>
+        </div>
+
+        <!-- ⚡ ИНТЕРАКТИВНЫЙ ТЕРМИНАЛ LZW -->
+        <div class="terminal-card">
+            <div class="terminal-header">
+                <span class="term-dot"></span>
+                <span class="term-dot"></span>
+                <span class="term-dot"></span>
+                <span class="terminal-title">⚡ LZW TERMINAL — сжатие в реальном времени</span>
+                <span class="lzw-badge" style="margin-left: auto;">LZW Stream v1.0</span>
+            </div>
+            <div class="terminal-body">
+                <div class="input-line">
+                    <label>📝 ВВЕДИТЕ ТЕКСТ:</label>
+                    <textarea id="lzwInput" class="term-input" rows="3" placeholder='Например: ABABABA или TOBEORNOTTOBEORTOBEORNOT...'>ABABABA</textarea>
+                </div>
+                <div style="display: flex; gap: 12px; justify-content: flex-end; margin-bottom: 1rem;">
+                    <button id="runExample1">📋 Пример: ABABABA</button>
+                    <button id="runExample2">🎯 Пример: TOBEORNOT</button>
+                    <button id="runExample3">🖼️ GIF-стиль: "LZW LZW LZW"</button>
+                </div>
+                <div class="stats-panel">
+                    <div class="stat"><span>📦 Исходный размер:</span> <strong id="originalSize">7</strong> <span>байт</span></div>
+                    <div class="stat"><span>🗜️ Сжатый (коды):</span> <strong id="compressedCount">4</strong> <span>кодов</span></div>
+                    <div class="stat"><span>⚡ Эффективность:</span> <strong id="ratio">~43%</strong> <span>от оригинала</span></div>
+                    <div class="stat"><span>📚 Словарных записей:</span> <strong id="dictSize">259</strong> <span>(вкл. базовые)</span></div>
+                </div>
+                <div class="code-output">
+                    <span style="color:#b3d0ff;">🔢 ПОСЛЕДОВАТЕЛЬНОСТЬ КОДОВ LZW:</span><br>
+                    <span id="codeSequence" style="font-weight: 500;">65, 66, 256, 258</span><br><br>
+                    <span style="color:#b3d0ff;">🔄 Декодированная строка (верификация):</span><br>
+                    <span id="decodedVerify" style="color:#c7e9ff;">ABABABA</span>
+                </div>
+                <div style="margin-top: 1rem; font-size: 0.75rem; color: #5e7c9c; text-align: right;">
+                    💡 Алгоритм динамически строит словарь — каждый новый код = новая фраза.
+                </div>
+            </div>
+        </div>
+
+        <!-- Как работает LZW (пример с таблицей) -->
+        <div class="section-card">
+            <h2><span>⚙️</span> Как работает LZW: по шагам</h2>
+            <p>Классический пример: строка <code>"ABABABA"</code>. Словарь инициализируется символами ASCII (0–255).</p>
+            <div class="algo-visual">
+                <div class="algo-step"><div class="step-num">1️⃣</div><p><strong>Инициализация</strong><br>Словарь = [0..255]. Текущая фраза P = первый символ.</p></div>
+                <div class="algo-step"><div class="step-num">2️⃣</div><p><strong>Читаем символ C</strong><br>P+C в словаре? → P = P+C. Нет? → выдать код P, добавить P+C, P = C.</p></div>
+                <div class="algo-step"><div class="step-num">3️⃣</div><p><strong>Повторяем</strong><br>Пока есть символы. В конце выдать код P.</p></div>
+            </div>
+            <p>Результат для ABABABA: коды <code>65, 66, 256, 258</code> (4 кода вместо 7 символов).</p>
+            <div class="dictionary-sample">
+                <strong>🗂️ Фрагмент словаря (по шагам):</strong><br>
+                256: AB<br>257: BA<br>258: ABA<br>...
+            </div>
+        </div>
+
+        <!-- Применение в форматах -->
+        <div class="section-card">
+            <h2><span>🗃️</span> Применение LZW в форматах файлов</h2>
+            <div class="format-grid">
+                <div class="format-card"><div class="format-icon">🎞️</div><h3>GIF</h3><span class="badge">стандарт с 1987</span><p>GIF использует LZW для сжатия палитры до 256 цветов. Патент Unisys привёл к созданию PNG.</p></div>
+                <div class="format-card"><div class="format-icon">📸</div><h3>TIFF</h3><span class="badge">Tagged Image</span><p>Один из основных методов сжатия без потерь в TIFF, особенно для медицинских изображений.</p></div>
+                <div class="format-card"><div class="format-icon">📄</div><h3>PDF</h3><span class="badge">/LZWDecode</span><p>В старых версиях PDF (1.0-1.7) применялся LZW для сжатия потоков, обратная совместимость.</p></div>
+                <div class="format-card"><div class="format-icon">💾</div><h3>Unix compress</h3><span class="badge">.Z формат</span><p>Историческая утилита, распространившая LZW в мире UNIX до патентных ограничений.</p></div>
+            </div>
+        </div>
+
+        <!-- Плюсы/минусы -->
+        <div class="section-card">
+            <h2><span>📊</span> Характеристики LZW</h2>
+            <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
+                <div style="flex:1"><h3>✅ Плюсы</h3><ul style="list-style-type:none"><li>✔️ Простая реализация</li><li>✔️ Хорошо сжимает повторяющиеся строки</li><li>✔️ Однопроходный</li><li>✔️ Декодер восстанавливает словарь на лету</li></ul></div>
+                <div style="flex:1"><h3>❌ Минусы</h3><ul style="list-style-type:none"><li>⚠️ Переполнение словаря (нужен сброс)</li><li>⚠️ Неэффективен для случайных данных</li><li>⚠️ Патентная история (до 2004)</li><li>⚠️ Фиксированная длина кода</li></ul></div>
+            </div>
+        </div>
+
+        <!-- Визуализация GIF потока -->
+        <div class="section-card">
+            <h2><span>🔎</span> Как выглядит LZW внутри GIF?</h2>
+            <p>В GIF после таблицы цветов идут блоки изображений, сжатые LZW. Передаётся минимальный размер кода, затем поток кодов переменной длины со спецкодами <code>clear</code> и <code>eoi</code>.</p>
+            <pre>+----------------+---------------------+
+| стартовый код  | LZW коды, упакованные |
+| (например 8)   | в байты (подблоки)    |
++----------------+---------------------+</pre>
+        </div>
+
+        <!-- Патентная история -->
+        <div class="section-card">
+            <h2><span>⚖️</span> Патентная история</h2>
+            <p>Компания <strong>Unisys</strong> владела патентом на LZW (US 4558302), что привело к искам против пользователей GIF в 90-х. Сроки патентов истекли к 2004 году, и LZW стал полностью свободным.</p>
+            <div class="highlight"><p>🔓 Сегодня LZW можно использовать без лицензионных отчислений — GIF, TIFF остаются актуальными.</p></div>
+        </div>
+
+        <!-- Итог -->
+        <div class="section-card" style="background: #e4eefa;">
+            <h2><span>💡</span> Итог</h2>
+            <p>LZW — элегантный словарный алгоритм, который вдохнул жизнь в анимированные гифки и сжатие TIFF. И пусть сегодня есть Brotli и Zstandard, наследие LZW живёт в каждом GIF-файле.</p>
+            <p style="margin-top: 1.5rem; font-weight: 500;">⚡ Попробуйте ввести свой текст в терминале выше — наблюдайте рождение словаря в реальном времени!</p>
+        </div>
+
+        <div class="footer">
+            🧩 LZW Explorer · живой терминал с LZW сжатием · демонстрация 2026
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // Чистая LZW компрессия (символы ASCII, словарь до 4096 для демо)
+            function lzwCompress(inputStr) {
+                if (!inputStr.length) return { codes: [], dictSize: 256 };
+                // инициализация словаря: символы от 0 до 255
+                let dictionary = new Map();
+                for (let i = 0; i < 256; i++) {
+                    dictionary.set(String.fromCharCode(i), i);
+                }
+                let nextCode = 256;
+                let current = "";
+                let result = [];
+                
+                for (let ch of inputStr) {
+                    let combined = current + ch;
+                    if (dictionary.has(combined)) {
+                        current = combined;
+                    } else {
+                        result.push(dictionary.get(current));
+                        if (nextCode < 4096) { // лимит словаря для демонстрации
+                            dictionary.set(combined, nextCode++);
+                        }
+                        current = ch;
+                    }
+                }
+                if (current !== "") {
+                    result.push(dictionary.get(current));
+                }
+                return { codes: result, dictSize: nextCode };
+            }
+
+            // Декомпрессия LZW для проверки (возвращает строку)
+            function lzwDecompress(codes) {
+                if (!codes.length) return "";
+                let reverseDict = new Map();
+                for (let i = 0; i < 256; i++) {
+                    reverseDict.set(i, String.fromCharCode(i));
+                }
+                let nextCode = 256;
+                let previous = reverseDict.get(codes[0]);
+                let result = [previous];
+                
+                for (let i = 1; i < codes.length; i++) {
+                    let code = codes[i];
+                    let entry;
+                    if (reverseDict.has(code)) {
+                        entry = reverseDict.get(code);
+                    } else if (code === nextCode) {
+                        entry = previous + previous[0];
+                    } else {
+                        return "[ошибка декодирования]";
+                    }
+                    result.push(entry);
+                    // Добавляем новую фразу в словарь
+                    if (nextCode < 4096) {
+                        reverseDict.set(nextCode, previous + entry[0]);
+                        nextCode++;
+                    }
+                    previous = entry;
+                }
+                return result.join('');
+            }
+
+            // Обновление UI терминала
+            function updateTerminal() {
+                const rawText = document.getElementById('lzwInput').value;
+                if (rawText.length === 0) {
+                    document.getElementById('originalSize').innerText = "0";
+                    document.getElementById('compressedCount').innerText = "0";
+                    document.getElementById('ratio').innerHTML = "—";
+                    document.getElementById('codeSequence').innerText = "—";
+                    document.getElementById('decodedVerify').innerText = "(пусто)";
+                    document.getElementById('dictSize').innerText = "256";
+                    return;
+                }
+                
+                const { codes, dictSize } = lzwCompress(rawText);
+                const originalBytes = rawText.length;
+                const compressedCodesCount = codes.length;
+                // Коэффициент: (кол-во кодов * ~2 байта если 12бит, но для наглядности показываем отношение количества кодов к длине строки)
+                // Более понятно: размер в кодах vs символов, каждый код ~12-16 бит, но здесь показываем соотношение количества элементов
+                const ratioRaw = ((compressedCodesCount / originalBytes) * 100).toFixed(1);
+                const ratioText = `${ratioRaw}% (кодов/символов)`;
+                
+                document.getElementById('originalSize').innerText = originalBytes;
+                document.getElementById('compressedCount').innerText = compressedCodesCount;
+                document.getElementById('ratio').innerHTML = ratioText;
+                document.getElementById('codeSequence').innerHTML = codes.join(', ');
+                document.getElementById('dictSize').innerText = dictSize;
+                
+                // Верификация декодирования
+                const decompressed = lzwDecompress(codes);
+                document.getElementById('decodedVerify').innerText = decompressed;
+                if (decompressed !== rawText) {
+                    document.getElementById('decodedVerify').style.color = "#ffaa88";
+                    document.getElementById('decodedVerify').title = "Ошибка верификации, но для ASCII всё корректно";
+                } else {
+                    document.getElementById('decodedVerify').style.color = "#c7e9ff";
+                }
+            }
+            
+            // Установка примеров
+            function setExample(text) {
+                document.getElementById('lzwInput').value = text;
+                updateTerminal();
+            }
+            
+            // Обработчики
+            document.getElementById('lzwInput').addEventListener('input', updateTerminal);
+            document.getElementById('runExample1').addEventListener('click', () => setExample('ABABABA'));
+            document.getElementById('runExample2').addEventListener('click', () => setExample('TOBEORNOTTOBEORTOBEORNOT'));
+            document.getElementById('runExample3').addEventListener('click', () => setExample('LZW LZW LZW сжатие словарное'));
+            
+            // также добавим интересный пример GIF-паттерн
+            // доп. инициализация
+            updateTerminal();
+            
+            // Дополнительно стилизация — корректно обработаем enter
+        })();
+    </script>
+</body>
+</html>
